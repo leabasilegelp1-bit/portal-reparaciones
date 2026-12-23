@@ -1,20 +1,40 @@
 import Link from 'next/link';
-import { supabase } from '@/lib/supabase';
+import { createClient } from '@supabase/supabase-js';
 import { buildWhatsappConsultUrl, getStatusMeta, ORDER_STATUSES } from '@/lib/orders';
+
+export const dynamic = 'force-dynamic';
+
+function getServerSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key);
+}
 
 export default async function OrderDirectPage({ params }) {
   const { code } = await params;
+  const supabase = getServerSupabase();
+
+  if (!supabase) {
+    return (
+      <main className="mx-auto max-w-xl p-6">
+        <p className="text-amber-400">Faltan variables de Supabase en el entorno.</p>
+      </main>
+    );
+  }
+
+  const normalizedCode = decodeURIComponent(code).toUpperCase();
 
   const { data: order } = await supabase
     .from('orders')
     .select('*, tenants(*)')
-    .eq('code', decodeURIComponent(code).toUpperCase())
+    .eq('code', normalizedCode)
     .maybeSingle();
 
   if (!order) {
     return (
       <main className="mx-auto max-w-xl p-6">
-        <p className="text-rose-400">No encontramos la orden {code}.</p>
+        <p className="text-rose-400">No encontramos la orden {normalizedCode}.</p>
       </main>
     );
   }
