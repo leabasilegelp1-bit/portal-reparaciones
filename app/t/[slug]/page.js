@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -11,7 +11,7 @@ import {
   ORDER_STATUSES,
 } from '@/lib/orders';
 
-export default function TenantPublicPage() {
+function TenantPublicContent() {
   const { slug } = useParams();
   const [tenant, setTenant] = useState(null);
   const [query, setQuery] = useState('');
@@ -163,5 +163,13 @@ export default function TenantPublicPage() {
         </section>
       )}
     </main>
+  );
+}
+
+export default function TenantPublicPage() {
+  return (
+    <Suspense fallback={<main className="mx-auto max-w-xl p-6 text-slate-300">Cargando taller...</main>}>
+      <TenantPublicContent />
+    </Suspense>
   );
 }
