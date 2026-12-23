@@ -1,49 +1,64 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { createClient } from '@supabase/supabase-js';
+import { supabase } from '@/lib/supabase';
 import { buildWhatsappConsultUrl, getStatusMeta, ORDER_STATUSES } from '@/lib/orders';
 
-export const dynamic = 'force-dynamic';
+export default function OrderDirectPage() {
+  const { code } = useParams();
+  const [order, setOrder] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
 
-function getServerSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
+  useEffect(() => {
+    async function loadOrder() {
+      if (!code) return;
+      setLoading(true);
+      setNotFound(false);
 
-export default async function OrderDirectPage({ params }) {
-  const { code } = await params;
-  const supabase = getServerSupabase();
+      const normalizedCode = decodeURIComponent(String(code)).toUpperCase();
 
-  if (!supabase) {
+      const { data: orderData, error } = await supabase
+        .from('orders')
+        .select('*, tenants(*)')
+        .eq('code', normalizedCode)
+        .maybeSingle();
+
+      if (error || !orderData) {
+        setNotFound(true);
+        setLoading(false);
+        return;
+      }
+
+      setOrder(orderData);
+
+      const { data: historyData } = await supabase
+        .from('order_status_history')
+        .select('id, status, changed_at')
+        .eq('order_id', orderData.id)
+        .order('changed_at', { ascending: false });
+
+      setHistory(historyData || []);
+      setLoading(false);
+    }
+
+    loadOrder();
+  }, [code]);
+
+  if (loading) {
+    return <main className="mx-auto max-w-xl p-6 text-slate-300">Cargando orden...</main>;
+  }
+
+  if (notFound || !order) {
     return (
       <main className="mx-auto max-w-xl p-6">
-        <p className="text-amber-400">Faltan variables de Supabase en el entorno.</p>
+        <p className="text-rose-400">No encontramos la orden {String(code || '').toUpperCase()}.</p>
       </main>
     );
   }
-
-  const normalizedCode = decodeURIComponent(code).toUpperCase();
-
-  const { data: order } = await supabase
-    .from('orders')
-    .select('*, tenants(*)')
-    .eq('code', normalizedCode)
-    .maybeSingle();
-
-  if (!order) {
-    return (
-      <main className="mx-auto max-w-xl p-6">
-        <p className="text-rose-400">No encontramos la orden {normalizedCode}.</p>
-      </main>
-    );
-  }
-
-  const { data: history } = await supabase
-    .from('order_status_history')
-    .select('id, status, changed_at')
-    .eq('order_id', order.id)
-    .order('changed_at', { ascending: false });
 
   const tenant = order.tenants;
   const meta = getStatusMeta(order.status);
@@ -72,7 +87,7 @@ export default async function OrderDirectPage({ params }) {
 
         <p className="text-sm text-slate-300"><strong>Falla:</strong> {order.issue}</p>
 
-        {history && history.length > 0 && (
+        {history.length > 0 && (
           <div className="space-y-1.5 border-t border-slate-800 pt-3">
             <p className="text-xs font-semibold uppercase text-slate-400">Historial</p>
             {history.map((h) => (
